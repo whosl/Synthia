@@ -25,11 +25,11 @@
 
 **FCR**（只写）：bit0 FIFO 使能（**勘误 E1：恒 FIFO 形态——写 1 装载触发级，无 0/1 切换语义，bit0=0 行为不定义不测**）；bit1 RX FIFO 复位（自清）；bit2 TX FIFO 复位（自清）；bit3 保留写 0；bit7:6 触发级（00=1 字节 / 01=4 / 10=8 / 11=14）。
 
-**LCR**（复位 0x00）：bit1:0 字长（00=5 / 01=6 / 10=7 / 11=8）；bit2 停止（0=1 停止位；1=2 停止位，5 位字长时为 1.5）；bit3 PEN 校验使能；bit4 EPS 偶校验（0=奇）；bit5 SP 粘附校验（PEN+SP：校验位恒 = ~EPS；无 PEN 时 SP 强制校验位恒定并仍发射）；bit6 BC 断路（置 1 期间 stx 强制低，恢复发送已编排字节）；bit7 DLAB。
+**LCR**（复位 0x03（勘误 E2））：bit1:0 字长（00=5 / 01=6 / 10=7 / 11=8）；bit2 停止（0=1 停止位；1=2 停止位，5 位字长时为 1.5）；bit3 PEN 校验使能；bit4 EPS 偶校验（0=奇）；bit5 SP 粘附校验（PEN+SP：校验位恒 = ~EPS；无 PEN 时 SP 强制校验位恒定并仍发射）；bit6 BC 断路（置 1 期间 stx 强制低，恢复发送已编排字节）；bit7 DLAB。
 
 **MCR**（复位 0x00）：bit0 DTR / bit1 RTS / bit2 OUT1 / bit3 OUT2（内部信号，无引脚）/ bit4 LOOP 回环；bit7:5 保留写 0。**回环语义**（LOOP=1）：stx 输出恒 1（外部线静默）；srx 输入被内部 TX 移位流替换；RTS→CTS、DTR→DSR、OUT1→RI、OUT2→DCD 本地短接，MSR 反映短接值并产生 delta。
 
-**LSR**（读，复位 0x60）：bit0 DR（RBR/FIFO 有数据；RBR 读后按剩余量置清）；bit1 OE 溢出（读 LSR 清）；bit2 PE / bit3 FE / bit4 BI（读 LSR 清；**FIFO 模式下随差错字节到达 FIFO 顶部时呈现**，16450 模式即时）；bit5 THRE（THR/TX FIFO 空）；bit6 TEMT（THRE 且移位器空）；bit7 FIFO 差错（FIFO 模式 = FIFO 内存在差错字节；16450 模式恒 0）。
+**LSR**（读，复位 0x60）：bit0 DR（RBR/FIFO 有数据；RBR 读后按剩余量置清）；bit1 OE 溢出（读 LSR 清）；bit2 PE / bit3 FE / bit4 BI（读 LSR 清；**FIFO 模式下随差错字节到达 FIFO 顶部时呈现**，16450 模式即时）；bit5 THRE（THR/TX FIFO 空）；bit6 TEMT（THRE 且移位器空）；bit7 FIFO 差错（恒 FIFO：FIFO 内存在差错字节）。
 
 **MSR**（读，复位 0x00 无 delta）：bit0 DCTS / bit1 DDSR / bit2 TERI（**RI 任一边沿**，勘误 E3）/ bit3 DDCD（delta 读清）；bit4 CTS / bit5 DSR / bit6 RI / bit7 DCD（当前电平）。
 
@@ -65,7 +65,7 @@
 | 优先级 | 源 | 触发条件 | IIR[3:1] | IIR 完整值（FIFO 模式） | 撤销/清 |
 |---|---|---|---|---|---|
 | 1 | RLS | OE/PE/FE/BI 任一置位 | 011 | 0xC6 | 读 LSR |
-| 2 | RDA | FIFO 达触发级；16450 模式 = DR 置位 | 010 | 0xC4 | FIFO 降至 0（FIFO 模式）/读 RBR（16450） |
+| 2 | RDA | FIFO 达触发级 | 010 | 0xC4 | FIFO 降至低于触发级（A.4；C3 待首轮实测） |
 | 2' | 字符超时 | A.4 超时条件 | 110 | 0xCC | 读任一 FIFO 字节 |
 | 3 | THRE | THR/TX FIFO 空（复位后即有效） | 001 | 0xC2 | 写 THR 或读 IIR（且仍为空时不再立即重触发直至下次写入后空） |
 | 4 | MS | MSR delta 任一 | 000 | 0xC0 | 读 MSR |
