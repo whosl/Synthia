@@ -48,7 +48,7 @@ describe("McpVivadoAdapter", () => {
     });
     const result = await adapter.submitJob(params());
     expect(result.state).toBe("succeeded");
-    expect(submittedScript).toContain("binary decode base64");
+    expect(submittedScript).toContain("puts -nonewline");
     expect(submittedScript).toContain("rtl/counter.v");
     expect((await adapter.discover("project-1")).capabilities.length).toBe(9);
   });

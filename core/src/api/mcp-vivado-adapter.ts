@@ -61,11 +61,11 @@ function safeRelativePath(value: string): void {
 
 function stageFile(path: string, content: string | Uint8Array): string {
   safeRelativePath(path);
-  const bytes = typeof content === "string" ? Buffer.from(content, "utf8") : Buffer.from(content);
+  if (typeof content !== "string") throw new ConnectorError("MCP_INPUT_UNSUPPORTED", "direct MCP accepts UTF-8 text inputs only", false);
   return [
     `file mkdir [file dirname ${tclQuote(`input/${path}`)}]`,
     `set synthiaFile [open ${tclQuote(`input/${path}`)} wb]`,
-    `puts -nonewline $synthiaFile [binary decode base64 ${tclQuote(bytes.toString("base64"))}]`,
+    `puts -nonewline $synthiaFile ${tclQuote(content)}`,
     "close $synthiaFile",
   ].join("\n");
 }
