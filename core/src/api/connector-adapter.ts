@@ -473,8 +473,12 @@ export interface ConnectorEnvOptions {
  */
 export async function createConnectorFromEnv(
   opts: ConnectorEnvOptions = {},
-): Promise<RemoteConnectorAdapter | undefined> {
+): Promise<ConnectorPort | undefined> {
   const env = opts.env ?? process.env;
+  if (env.SYNTHIA_VIVADO_MCP_URL) {
+    const module = await import("./mcp-vivado-adapter.ts");
+    return module.createMcpVivadoAdapterFromEnv(env);
+  }
   const configPath = opts.configPath ?? env.SYNTHIA_CONNECTOR_CONFIG ?? "connector/worker-66.config.json";
 
   let raw: string;

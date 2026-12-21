@@ -28,6 +28,11 @@ logs/
 
 # Runtime run-state persistence
 runtime/.runs/
+
+# Database snapshots must remain encrypted. Never stage a plaintext dump.
+database/*.pgdump
+database/*.sql
+database/*.passphrase
 # OS / editor
 .DS_Store
 Thumbs.db

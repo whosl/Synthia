@@ -60,7 +60,7 @@ export function vcdCaptureBytes(value: unknown = process.env.SYNTHIA_VCD_LIMIT_M
 }
 
 /** Controlled XSim script: bounded VCD capture never changes the TB verdict. */
-function waveformScript(outputDir: string, limitBytes: number): string {
+export function renderWaveformScript(outputDir: string, limitBytes: number): string {
   return `set wave_open 0
 if {[catch {
   open_vcd ${tclQuote(join(outputDir, "waveform.vcd"))}
@@ -287,7 +287,7 @@ function readSourceLine(source: SourceInput, inputDir: string): string {
   const isSystemVerilog = source.path.toLowerCase().endsWith(".sv") || source.mediaType === "text/systemverilog" || source.mediaType === "application/systemverilog";
   return isSystemVerilog ? `read_verilog -sv ${target}` : `read_verilog ${target}`;
 }
-function scriptFor(request: VivadoRequest, inputDir: string, outputDir: string): string {
+export function renderVivadoScript(request: VivadoRequest, inputDir: string, outputDir: string): string {
   const includeDirs = "sources" in request ? [...new Set([inputDir, ...request.sources.map(source => dirname(join(inputDir, source.path)))])].map(tclQuote).join(" ") : "";
   const sources = "sources" in request ? request.sources.filter(source => !isHeaderSource(source)).map(s => readSourceLine(s, inputDir)).join("\n") : "";
   const top = "top" in request && typeof request.top === "string" ? `-top ${tclQuote(request.top)}` : ""; const part = "part" in request && typeof request.part === "string" ? `-part ${tclQuote(request.part)}` : request.toolchain?.part ? `-part ${tclQuote(request.toolchain.part)}` : "";
@@ -696,6 +696,9 @@ const defaultRunner: CommandRunner = async (command, args, cwd, timeoutMs, signa
   });
 };
 
+/** Execute one guarded Vivado command for the standalone MCP server. */
+export const runVivadoCommand: CommandRunner = defaultRunner;
+
 function parseSimulatePhases(text: string): { phase?: string; phaseExitCode?: number; simulatorStdout?: string } {
   const phaseMatch = text.match(/^PHASE=(\S+)/m);
   const exitMatch = text.match(/^PHASE_EXIT_CODE=(\d+)/m);
@@ -813,13 +816,13 @@ export class VivadoBatchAdapter {
     if ("constraints" in request && request.constraints) for (const constraint of request.constraints) await stageInput(constraint);
     const inputSha256 = hash(JSON.stringify(effectiveRequest)); const binary = this.defaultBinary; const command = [binary, "-mode", "batch", "-nolog", "-nojournal", "-notrace", "-source", join(workspace, "run.tcl")]; const base = { jobId: request.jobId, operation: request.operation, command, inputSha256, workspace, toolchain: { binary, licenseStatus: "unknown" as const, part: "part" in request ? request.part : effectiveRequest.toolchain?.part, profileHash: effectiveRequest.toolchain?.profileHash ?? request.toolchainHash }, evidence: { jobId: request.jobId, entries: [] } satisfies EvidenceManifest };
     try { if (!this.injected && (binary.includes("/") || binary.includes("\\"))) await access(binary, constants.X_OK); } catch { return { ...base, status: "unsupported", unsupportedReason: "BINARY_UNAVAILABLE" }; }
-    const runScript = scriptFor(effectiveRequest, inputDir, outputDir);
+    const runScript = renderVivadoScript(effectiveRequest, inputDir, outputDir);
     await Promise.all([
       writeFile(join(workspace, "run.tcl"), runScript, "utf8"),
       writeFile(join(outputDir, "run.tcl"), runScript, "utf8"),
       writeFile(join(outputDir, "input-manifest.json"), JSON.stringify(evidenceInputManifest(effectiveRequest), null, 2), "utf8"),
     ]);
-    if (request.operation === "simulate") await writeFile(join(outputDir, "waveform.tcl"), waveformScript(outputDir, this.vcdLimitBytes), "utf8");
+    if (request.operation === "simulate") await writeFile(join(outputDir, "waveform.tcl"), renderWaveformScript(outputDir, this.vcdLimitBytes), "utf8");
     const effectiveTimeout = request.timeoutMs ?? VIVADO_DEFAULT_TIMEOUT_MS;
     let result: CommandResult;
     try {

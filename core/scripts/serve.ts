@@ -4,9 +4,10 @@
  *
  *   DATABASE_URL=postgres://... [PORT=8787] bun run core/scripts/serve.ts
  *
- * Connector port is built from SYNTHIA_CONNECTOR_CONFIG (direct mTLS);
- * without it the server still starts and the job endpoints answer 503
- * capability_unavailable.
+ * Connector port is built from SYNTHIA_CONNECTOR_CONFIG (direct mTLS), or from
+ * SYNTHIA_VIVADO_MCP_URL plus SYNTHIA_VIVADO_MCP_TOKEN for the workstation
+ * direct-MCP deployment. Without either configuration the server still starts
+ * and the job endpoints answer 503 capability_unavailable.
  * Historical-material writes require SYNTHIA_FEATURE_HISTORICAL_MATERIALS=1
  * (or true); unset/0/false keeps the capability read-only.
  * Side-task workspace/adoption writes require SYNTHIA_FEATURE_SIDE_TASKS=1.
