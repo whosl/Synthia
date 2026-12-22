@@ -2377,7 +2377,6 @@ export async function getJobEvidenceHandler(ctx: RequestContext): Promise<Handle
 export async function getJobEvidenceContentHandler(ctx: RequestContext): Promise<HandlerResult> {
   const projectId = ctx.params.projectId!;
   const jobId = ctx.params.jobId!;
-  const connector = requireConnector(ctx);
 
   const name = ctx.url.searchParams.get("name");
   if (!name) throw validationError("query parameter 'name' is required");
@@ -2394,6 +2393,7 @@ export async function getJobEvidenceContentHandler(ctx: RequestContext): Promise
 
   // Non-terminal: refresh status once before deciding content availability.
   if (!(state in TOOL_RUN_TERMINAL_STATES)) {
+    const connector = requireConnector(ctx);
     let snapshot;
     try {
       snapshot = await connector.queryStatus(projectId, jobId);
@@ -2416,7 +2416,7 @@ export async function getJobEvidenceContentHandler(ctx: RequestContext): Promise
   try {
     const waveform = name.toLowerCase().endsWith(".vcd");
     if (waveform && !range) {
-      const manifest = await readFrozenJobEvidence(ctx, projectId, jobId) ?? await connector.fetchEvidence(projectId, jobId);
+      const manifest = await readFrozenJobEvidence(ctx, projectId, jobId) ?? await requireConnector(ctx).fetchEvidence(projectId, jobId);
       const entry = manifest.entries.find((entry) => entry.name === name);
       if (!entry) throw notFoundError(`evidence entry not found: ${name}`);
       if (entry.sizeBytes > 8 * 1024 * 1024) throw validationError("波形超过 8 MiB 查看上限，请缩小信号范围或仿真窗口");

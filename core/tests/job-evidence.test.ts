@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fetchJobEvidenceContent } from "../src/api/job-evidence.ts";
 import { getJobEvidenceHandler } from "../src/api/handlers.ts";
 import type { RequestContext } from "../src/api/handlers.ts";
@@ -72,5 +75,28 @@ describe("Core historical evidence authority", () => {
     const c = context({ state: "running" });
     await expect(getJobEvidenceHandler(c.ctx)).rejects.toThrow("job not terminal");
     expect(c.queries.some((sql) => sql.includes("AS frozen_entries"))).toBeFalse();
+  });
+  test("restored evidence works without the old connector and checks the frozen digest", async () => {
+    const root = await mkdtemp(join(tmpdir(), "synthia-restored-evidence-"));
+    const previous = process.env.SYNTHIA_HISTORICAL_EVIDENCE_DIR;
+    try {
+      process.env.SYNTHIA_HISTORICAL_EVIDENCE_DIR = root;
+      await mkdir(join(root, "old-job"));
+      const file = join(root, "old-job", entry.name);
+      await writeFile(file, content);
+      const c = context();
+      const ctx = { ...c.ctx, connector: undefined };
+      expect(await fetchJobEvidenceContent(ctx, "p1", "old-job", entry.name, { requireFull: true })).toMatchObject({ ...entry, content, truncated: false });
+      expect(await fetchJobEvidenceContent(ctx, "p1", "old-job", entry.name, { range: { offset: 2, limit: 3 } })).toMatchObject({ content: content.slice(2, 5), sizeBytes: entry.sizeBytes, range: { offset: 2, limit: 3, totalChars: content.length, nextOffset: 5 } });
+      expect(c.reads).toHaveLength(0);
+      const absent = context({ entries: [] });
+      await expect(fetchJobEvidenceContent({ ...absent.ctx, connector: undefined }, "p1", "old-job", entry.name)).rejects.toMatchObject({ code: "CONNECTOR_UNAVAILABLE" });
+      await writeFile(file, "x".repeat(content.length));
+      await expect(fetchJobEvidenceContent(ctx, "p1", "old-job", entry.name)).rejects.toMatchObject({ code: "EVIDENCE_CORRUPT" });
+    } finally {
+      if (previous === undefined) delete process.env.SYNTHIA_HISTORICAL_EVIDENCE_DIR;
+      else process.env.SYNTHIA_HISTORICAL_EVIDENCE_DIR = previous;
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

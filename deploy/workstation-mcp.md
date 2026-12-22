@@ -1,5 +1,31 @@
 # 工作机部署说明
 
+## 从现有 Synthia 迁移到新电脑
+
+完整迁移使用 [2026-12-22 工作机迁移 Release](https://github.com/whosl/Synthia/releases/tag/workstation-migration-20261222) 中的 `synthia-workstation-20261222.tar.gz.gpg`。源码在 `webui/v-astrys` 分支。Release 包含当日数据库快照、项目独立 Git 工作区、任务工作区、Runtime 会话状态、经过冻结哈希核验的历史证据和可供人工审计的原始 Worker 存档。数据库目录中的 2026-12-21 快照适用于单独恢复数据库的情况。
+
+目标电脑可以使用 Windows 或 Linux。先安装 Git、Bun、PostgreSQL 16 或兼容的新版本（包括 `psql` 和 `pg_restore` 命令）、GPG、支持 gzip 的 tar，以及可用的 Vivado。将相关命令添加到 PATH，创建一个专用的空 PostgreSQL 数据库，并保证数据库账号能够创建 schema、表和所需扩展。
+
+```bash
+git clone -b webui/v-astrys https://github.com/whosl/Synthia.git
+cd Synthia
+```
+
+下载 Release 的加密包和 `SHA256SUMS` 到仓库根目录。通过单独渠道从源服务器取得备份口令文件。复制 `deploy/workstation.env.example` 为 `.env.workstation`，填写目标数据库连接串、备份口令文件位置、Vivado 安装路径、大模型地址及 API Key。Windows 路径可以使用正斜杠（如 `D:/Xilinx/Vivado/2021.1/bin/vivado.bat`）。
+
+```bash
+bun --env-file=.env.workstation deploy/workstation.ts setup
+bun --env-file=.env.workstation deploy/workstation.ts start
+```
+
+`setup` 安装依赖、构建 Web、解密并恢复数据、执行数据库迁移并生成新的本地访问令牌。恢复过程要求目标数据库和目标数据目录均为空，避免覆盖已有实例。默认数据根目录为用户家目录下的 `.synthia-workstation`，可用 `SYNTHIA_WORKSTATION_DATA_DIR` 指定。建议预留至少 8 GB 可用磁盘空间用于解密、解包和 PostgreSQL。安装或配置阶段可分别执行 `install`、`restore`、`configure`，便于排查和续接。
+
+`start` 在前台启动本地 MCP、Core、Runtime、Web，以及配置开启时的自进化后台服务。访问 `http://127.0.0.1:5173/`，从数据根目录的 `tokens.env` 读取 `ADMIN_TOKEN` 登录。按 Ctrl+C 停止这一组进程。已有兼容 Vivado MCP 时，设置 `SYNTHIA_VIVADO_MCP_URL` 和 `SYNTHIA_VIVADO_MCP_TOKEN` 即可复用。
+
+历史证据从 `SYNTHIA_HISTORICAL_EVIDENCE_DIR` 读取。Core 根据目标项目的终态作业及冻结证据清单校验文件长度和 SHA-256。`unavailable-evidence.json` 记录源端未找到内容或哈希不匹配的清单项，原始存档位于 `raw-worker-archives`。快照属于在线备份，保留了源数据库中未终结作业的记录，需要在新环境核对这些作业的状态。迁移包内的 `migration.json` 记录具体统计值。
+
+## 自行配置服务
+
 工作机部署使用 Synthia Core 的直接 Vivado MCP 适配层。Core 仍负责项目归属、任务记录、运行状态、证据清单和审计，Vivado MCP 只负责在工作机上执行受 Core 生成的 TCL。运行环境不再配置 `SYNTHIA_CONNECTOR_CONFIG`，也不启动远程 Worker 桥。
 
 ## Vivado MCP

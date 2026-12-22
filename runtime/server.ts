@@ -208,6 +208,7 @@ export interface ServerConfig {
   readonly defaultPart: string;
   readonly gatePollMs: number;
   readonly port: number;
+  readonly hostname?: string;
   /** Default-off rollout gate. Only literal true enables historical context. */
   readonly historicalMaterialsEnabled?: boolean;
   /** Default-off Learned Skill rollout gate. */
@@ -1038,6 +1039,7 @@ export class RuntimeServer {
     this.startMonitor();
     this.server = Bun.serve({
       port: this.config.port,
+      ...(this.config.hostname ? { hostname: this.config.hostname } : {}),
       // Bun 默认 idleTimeout=10s，会在「无字节收发满 10 秒」时直接掐断连接。
       // SSE 长连接在模型推理阶段（实测 8–40 秒）完全静默，落在这个窗口里必被
       // 掐断——而心跳原本是 15s，永远赶不及。这里放到 Bun 上限 255s，真正的
@@ -3762,6 +3764,7 @@ export async function createServerConfig(
     defaultPart: env.SYNTHIA_PART ?? "xc7k70tfbv676-1",
     gatePollMs: Number(env.SYNTHIA_GATE_POLL_MS ?? 8000),
     port: Number(env.SYNTHIA_RUNTIME_PORT ?? 8790),
+    ...(env.SYNTHIA_RUNTIME_HOST ? { hostname: env.SYNTHIA_RUNTIME_HOST } : {}),
     historicalMaterialsEnabled,
     selfEvolutionEnabled,
   };

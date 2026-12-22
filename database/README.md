@@ -2,6 +2,8 @@
 
 本目录保存可恢复的 PostgreSQL custom dump。备份文件使用 GPG 对称加密，仓库不保存明文数据库、解密口令、连接串或运行时令牌。
 
+整机迁移使用 [工作机迁移 Release](https://github.com/whosl/Synthia/releases/tag/workstation-migration-20261222)，包含更新的数据库快照和工作区、会话、历史证据。操作步骤见 [工作机部署说明](../deploy/workstation-mcp.md)。
+
 ## 恢复
 
 在目标工作机准备 PostgreSQL 数据库，并将备份口令写入权限为 `0600` 的本地文件。随后执行：
