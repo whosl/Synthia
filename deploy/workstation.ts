@@ -3,12 +3,15 @@ import { createHash, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
 const data = resolve(process.env.SYNTHIA_WORKSTATION_DATA_DIR || join(homedir(), ".synthia-workstation"));
 const env = { ...process.env };
 const bun = process.execPath;
+const snapshotName = "synthia-workstation-20261222.tar.gz.gpg";
+const snapshotSha256 = "1c84d8660dbca1b29d9b55883fa7c82d18d882c491cae423bc4d5e63f8806152";
+const releaseUrl = "https://github.com/whosl/Synthia/releases/download/workstation-migration-20261222";
 
 function required(name: string): string {
   const value = env[name];
@@ -27,6 +30,72 @@ export async function fileSha256(path: string): Promise<string> {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest("hex");
+}
+
+interface SnapshotPart {
+  name: string;
+  size: number;
+  sha256: string;
+}
+
+/** A published encrypted archive may be distributed in verified chunks. */
+async function downloadArchive(archive: string): Promise<void> {
+  if (await access(archive).then(() => true, () => false)) return;
+  if (basename(archive) !== snapshotName) throw new Error(`Migration archive not found: ${archive}`);
+  const directory = dirname(archive);
+  await mkdir(directory, { recursive: true });
+  const manifestPath = join(directory, "migration-parts.json");
+  if (!await access(manifestPath).then(() => true, () => false)) {
+    const response = await fetch(`${releaseUrl}/migration-parts.json`);
+    if (!response.ok) throw new Error(`Cannot download migration manifest (${response.status})`);
+    await Bun.write(manifestPath, response);
+  }
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+    archive: string; size: number; sha256: string; parts: SnapshotPart[];
+  };
+  if (manifest.archive !== snapshotName || manifest.sha256 !== snapshotSha256 || !Array.isArray(manifest.parts)
+    || manifest.parts.length < 1 || manifest.parts.length > 100
+    || manifest.parts.some((part, index) => part.name !== `${snapshotName}.part-${String(index).padStart(3, "0")}`
+      || !Number.isSafeInteger(part.size) || part.size < 1 || part.size > 64 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(part.sha256))
+    || manifest.size !== manifest.parts.reduce((sum, part) => sum + part.size, 0)) {
+    throw new Error("Invalid migration parts manifest");
+  }
+  const stage = await mkdtemp(join(directory, ".synthia-download-"));
+  try {
+    const pending = [...manifest.parts];
+    async function downloadPart(part: SnapshotPart): Promise<void> {
+      const path = join(directory, part.name);
+      if (await access(path).then(() => true, () => false)) {
+        if (Bun.file(path).size === part.size && await fileSha256(path) === part.sha256) return;
+        throw new Error(`Invalid existing migration part: ${path}`);
+      }
+      const tempPath = join(stage, part.name);
+      const response = await fetch(`${releaseUrl}/${part.name}`);
+      if (!response.ok) throw new Error(`Cannot download ${part.name} (${response.status})`);
+      await Bun.write(tempPath, response);
+      if (Bun.file(tempPath).size !== part.size || await fileSha256(tempPath) !== part.sha256) {
+        throw new Error(`Migration part hash mismatch: ${part.name}`);
+      }
+      await rename(tempPath, path);
+      console.log(`Verified ${part.name}`);
+    }
+    const downloads = await Promise.allSettled(Array.from({ length: 4 }, async () => {
+      for (let part = pending.shift(); part; part = pending.shift()) await downloadPart(part);
+    }));
+    const failed = downloads.find(result => result.status === "rejected");
+    if (failed?.status === "rejected") throw failed.reason;
+    const assembled = join(stage, snapshotName);
+    for (const part of manifest.parts) {
+      await writeFile(assembled, await readFile(join(directory, part.name)), { flag: "a", mode: 0o600 });
+    }
+    if (Bun.file(assembled).size !== manifest.size || await fileSha256(assembled) !== snapshotSha256) {
+      throw new Error("Assembled migration archive SHA-256 mismatch");
+    }
+    await rename(assembled, archive);
+    console.log(`Verified assembled migration archive: ${archive}`);
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
 }
 
 function localEnvironment(): Record<string, string | undefined> {
@@ -69,7 +138,7 @@ async function restore(): Promise<void> {
   const archive = resolve(required("SYNTHIA_MIGRATION_ARCHIVE"));
   const passphrase = resolve(required("SYNTHIA_DB_BACKUP_PASSPHRASE_FILE"));
   const database = required("DATABASE_URL");
-  await access(archive);
+  await downloadArchive(archive);
   await access(passphrase);
   if (env.SYNTHIA_MIGRATION_SHA256 && await fileSha256(archive) !== env.SYNTHIA_MIGRATION_SHA256.toLowerCase()) {
     throw new Error("Migration archive SHA-256 mismatch");
@@ -221,11 +290,12 @@ if (import.meta.main) {
   try {
     switch (process.argv[2]) {
       case "install": await install(); break;
+      case "download": await downloadArchive(resolve(required("SYNTHIA_MIGRATION_ARCHIVE"))); break;
       case "restore": await restore(); break;
       case "configure": await configure(); break;
       case "setup": await install(); await restore(); await configure(); break;
       case "start": await start(); break;
-      default: throw new Error("Usage: bun --env-file=.env.workstation deploy/workstation.ts setup|install|restore|configure|start");
+      default: throw new Error("Usage: bun --env-file=.env.workstation deploy/workstation.ts setup|install|download|restore|configure|start");
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

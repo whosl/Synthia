@@ -33,6 +33,11 @@ runtime/.runs/
 database/*.pgdump
 database/*.sql
 database/*.passphrase
+# Downloaded encrypted workstation migration assets
+/synthia-workstation-*.tar.gz.gpg*
+/migration-parts.json
+/SHA256SUMS
+/.synthia-download-*/
 # OS / editor
 .DS_Store
 Thumbs.db
