@@ -44,6 +44,7 @@ function localEnvironment(): Record<string, string | undefined> {
     SYNTHIA_WORKSPACES_DIR: join(data, "workspaces"),
     SYNTHIA_TASK_WORKSPACES_DIR: join(data, "workspaces", ".task-workspaces"),
     SYNTHIA_RUNS_DIR: join(data, "runs"),
+    SYNTHIA_EVOLUTION_STATE_FILE: join(data, "evolution-scheduler-state.json"),
     SYNTHIA_HISTORICAL_EVIDENCE_DIR: join(data, "evidence"),
     SYNTHIA_FEATURE_HISTORICAL_MATERIALS: "1",
     SYNTHIA_FEATURE_SIDE_TASKS: "1",
@@ -96,6 +97,10 @@ async function restore(): Promise<void> {
     const metadata = JSON.parse(await readFile(join(extracted, "migration.json"), "utf8"));
     if (metadata.format !== "synthia-workstation-v1") throw new Error("Unsupported migration format");
     for (const name of ["database.pgdump", "workspaces", "runs", "evidence"]) await access(join(extracted, name));
+    const schedulerState = join(extracted, "runs", "evolution-scheduler-state.json");
+    if (await access(schedulerState).then(() => true, () => false)) {
+      await rename(schedulerState, join(extracted, "evolution-scheduler-state.json"));
+    }
     await run(["pg_restore", "--list", join(extracted, "database.pgdump")], root, env, true);
     await run(["pg_restore", "--single-transaction", "--exit-on-error", "--no-owner", "--no-privileges",
       "--dbname", database, join(extracted, "database.pgdump")]);
